@@ -22,7 +22,7 @@ const VALID_TAGGED_RESPONSE = `<plan>
 <reply>Added lasers!</reply>
 <studio_html>
 <!doctype html>
-<html><body><h1>Hi</h1><script>console.log('ok');</script></body></html>
+<html><head><title>Laser Game Inner</title></head><body><h1>Hi</h1><script>console.log('ok');</script></body></html>
 </studio_html>`;
 
 describe('parseBuilderResponse', () => {
@@ -47,6 +47,20 @@ describe('parseBuilderResponse', () => {
 		const res = parseBuilderResponse(raw, 'My Game');
 		expect(res.title).toBe('My Game');
 		expect(res.html).toBe('<!doctype html><html><body>Play</body></html>');
+	});
+
+	it('parses JSON fallback before raw HTML regex when Gemini returns JSON anyway', () => {
+		const json = JSON.stringify({
+			reply: 'Built it!',
+			title: 'JSON App',
+			emoji: '✨',
+			summary: 'JSON fallback',
+			html: '<!doctype html>\n<html><head><title>JSON</title></head><body data-x="1">Hi</body></html>'
+		});
+		const res = parseBuilderResponse(json, 'Fallback');
+		expect(res.title).toBe('JSON App');
+		expect(res.html).toContain('data-x="1"');
+		expect(res.html).not.toContain('\\"');
 	});
 
 	it('rejects truncated HTML missing </html> as retryable', () => {

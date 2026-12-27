@@ -323,6 +323,9 @@
 											building = false;
 											if (result.type === 'success') {
 												sandboxError = null;
+											} else {
+												fullscreen = false;
+												mobilePane = 'build';
 											}
 											await update();
 										};

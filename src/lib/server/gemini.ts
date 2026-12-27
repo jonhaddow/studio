@@ -121,13 +121,16 @@ function buildFakeResponse(input: BuilderTurnInput): BuilderTurnOutput {
 	};
 }
 
-function extractTag(text: string, tag: string): string | null {
+function extractTag(text: string, tag: string, useLastClose = false): string | null {
 	const openRe = new RegExp(`<${tag}>`, 'i');
 	const openMatch = openRe.exec(text);
 	if (!openMatch) return null;
 	const start = openMatch.index + openMatch[0].length;
 	const closeTag = `</${tag}>`;
-	const closeIdx = text.toLowerCase().lastIndexOf(closeTag.toLowerCase());
+	const lower = text.toLowerCase();
+	const closeIdx = useLastClose
+		? lower.lastIndexOf(closeTag.toLowerCase())
+		: lower.indexOf(closeTag.toLowerCase(), start);
 	if (closeIdx <= start) return null;
 	return text.slice(start, closeIdx).trim();
 }
@@ -160,32 +163,43 @@ function validateGeneratedHtml(html: string): string | null {
 export function parseBuilderResponse(text: string, fallbackTitle: string): BuilderTurnOutput {
 	const trimmed = text.trim();
 
-	let reply = extractTag(trimmed, 'reply');
-	let title = extractTag(trimmed, 'title');
-	let emoji = extractTag(trimmed, 'emoji');
-	let summary = extractTag(trimmed, 'summary');
-	let html = extractTag(trimmed, 'studio_html');
+	let reply: string | null = null;
+	let title: string | null = null;
+	let emoji: string | null = null;
+	let summary: string | null = null;
+	let html: string | null = null;
 
-	// Fallback: if the model omitted <studio_html> tags, extract a raw HTML document directly.
-	if (!html) {
-		const docMatch = /<!doctype html>[\s\S]*<\/html>/i.exec(trimmed);
-		if (docMatch) {
-			html = docMatch[0];
-		}
-	}
-
-	// Last-resort fallback: if the model returned JSON anyway, parse it.
-	if (!html && trimmed.startsWith('{')) {
+	// Fallback: if the model returned JSON anyway, parse it directly so inner HTML tags
+	// and JSON-escaped quotes aren't misread by tag/regex extractors.
+	if (trimmed.startsWith('{')) {
 		try {
 			const parsed = JSON.parse(trimmed) as Partial<BuilderTurnOutput>;
-			reply = reply || parsed.reply || null;
-			title = title || parsed.title || null;
-			emoji = emoji || parsed.emoji || null;
-			summary = summary || parsed.summary || null;
+			reply = parsed.reply || null;
+			title = parsed.title || null;
+			emoji = parsed.emoji || null;
+			summary = parsed.summary || null;
 			html = parsed.html || null;
 		} catch {
 			// Fall through to retryable error below.
 		}
+	} else {
+		// Extract <studio_html> (or raw HTML doc) first and strip it before parsing metadata tags
+		// so inner HTML tags like <head><title>...</title></head> can never collide.
+		html = extractTag(trimmed, 'studio_html', true);
+		let metaSource = html ? trimmed.replace(/<studio_html>[\s\S]*<\/studio_html>/i, '') : trimmed;
+
+		if (!html) {
+			const docMatch = /<!doctype html>[\s\S]*<\/html>/i.exec(trimmed);
+			if (docMatch) {
+				html = docMatch[0];
+				metaSource = trimmed.replace(docMatch[0], '');
+			}
+		}
+
+		reply = extractTag(metaSource, 'reply');
+		title = extractTag(metaSource, 'title');
+		emoji = extractTag(metaSource, 'emoji');
+		summary = extractTag(metaSource, 'summary');
 	}
 
 	if (!html) {

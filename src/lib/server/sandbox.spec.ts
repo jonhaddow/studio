@@ -12,7 +12,14 @@ describe('injectSandboxErrorReporter', () => {
 		expect(out.split('\n').length).toBe(html.split('\n').length);
 	});
 
-	it('prepends when no <head> tag exists', () => {
+	it('inserts after <html> or <!doctype> when <head> is omitted so Quirks Mode is avoided', () => {
+		const html = '<!doctype html><html><body><script>boom()</script></body></html>';
+		const out = injectSandboxErrorReporter(html, 'v1');
+		expect(out.startsWith('<!doctype html><html><script>')).toBe(true);
+		expect(out.endsWith('<body><script>boom()</script></body></html>')).toBe(true);
+	});
+
+	it('prepends when no <head>, <html>, or <!doctype> tag exists', () => {
 		const html = '<body><script>boom()</script></body>';
 		const out = injectSandboxErrorReporter(html, 'v1');
 		expect(out.startsWith('<script>')).toBe(true);
