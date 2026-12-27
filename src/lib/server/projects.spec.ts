@@ -4,8 +4,10 @@ import { kid, project } from './db/schema.ts';
 import { generateAppTurn } from './gemini.ts';
 import {
 	createProjectFromTemplate,
+	deleteProject,
 	getKidUsage,
 	listArcadeProjects,
+	listKidProjects,
 	recordPromptUsage,
 	remixProject,
 	saveGeneratedVersion
@@ -77,5 +79,46 @@ describe('projects, versions & budgets', () => {
 		const remixed = await remixProject(db, projectId, k2.id);
 		expect(remixed?.projectId).toBeTruthy();
 		expect(remixed?.projectId).not.toBe(projectId);
+	});
+
+	it('enforces ownership when deleting a project', async () => {
+		const db = await testDb();
+		const [k1, k2] = await db
+			.insert(kid)
+			.values([
+				{
+					name: 'Maker A',
+					avatar: '🦖',
+					color: '#5B4BFF',
+					dailyLimit: 10,
+					createdAt: '2026-06-01T00:00:00Z'
+				},
+				{
+					name: 'Maker B',
+					avatar: '🦄',
+					color: '#00B87C',
+					dailyLimit: 10,
+					createdAt: '2026-06-01T00:00:00Z'
+				}
+			])
+			.returning();
+
+		const { projectId: p1 } = await createProjectFromTemplate(db, k1.id, STARTER_TEMPLATES[0]);
+		const { projectId: p2 } = await createProjectFromTemplate(db, k1.id, STARTER_TEMPLATES[1]);
+
+		// Missing project returns not_found.
+		expect(await deleteProject(db, 'missing', { isParent: true })).toBe('not_found');
+
+		// Another kid cannot delete k1's project.
+		expect(await deleteProject(db, p1, { isParent: false, kidId: k2.id })).toBe('forbidden');
+		expect(await listKidProjects(db, k1.id)).toHaveLength(2);
+
+		// Owner kid can delete their own project.
+		expect(await deleteProject(db, p1, { isParent: false, kidId: k1.id })).toBe('deleted');
+		expect(await listKidProjects(db, k1.id)).toHaveLength(1);
+
+		// Parent can delete any kid's project.
+		expect(await deleteProject(db, p2, { isParent: true })).toBe('deleted');
+		expect(await listKidProjects(db, k1.id)).toHaveLength(0);
 	});
 });

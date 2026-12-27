@@ -64,5 +64,29 @@ test('parent pairs a kid device, kid builds, undoes, and shares to Arcade', asyn
 	await kidPage.getByRole('link', { name: /Arcade/ }).click();
 	await expect(kidPage.getByRole('heading', { name: 'Star Catcher' })).toBeVisible();
 
+	// 7. Kid deletes a creation from the Workshop card (with confirmation) and from the project page.
+	await kidPage.getByRole('link', { name: /Workshop/ }).click();
+	await expect(kidPage.getByRole('heading', { name: 'Star Catcher' })).toBeVisible();
+
+	await kidPage.getByRole('button', { name: 'Delete Star Catcher' }).click();
+	await expect(kidPage.getByText('Delete this creation?')).toBeVisible();
+	await kidPage.getByRole('button', { name: 'Cancel' }).click();
+	await expect(kidPage.getByText('Delete this creation?')).toBeHidden();
+
+	await kidPage.getByRole('button', { name: 'Delete Star Catcher' }).click();
+	await kidPage.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(kidPage.getByText('No creations yet')).toBeVisible();
+
+	// Create another creation and delete it from inside the project page.
+	await kidPage.getByPlaceholder(/Name your new game/).fill('Temp Game');
+	await kidPage.getByRole('button', { name: '+ New Creation' }).click();
+	await expect(kidPage).toHaveURL(/\/project\//);
+	await expect(kidPage.getByRole('heading', { name: 'Temp Game' })).toBeVisible();
+
+	await kidPage.getByRole('button', { name: /Delete/ }).click();
+	await kidPage.getByRole('button', { name: 'Yes, delete' }).click();
+	await expect(kidPage).toHaveURL(/\/$/);
+	await expect(kidPage.getByText('No creations yet')).toBeVisible();
+
 	await kidContext.close();
 });

@@ -4,6 +4,7 @@ import { kid } from '#lib/server/db/schema.ts';
 import {
 	createProject,
 	createProjectFromTemplate,
+	deleteProject,
 	getKidUsage,
 	listAllProjects,
 	listArcadeProjects,
@@ -125,5 +126,18 @@ export const actions: Actions = {
 		const created = await remixProject(locals.db, sourceId, kidId);
 		if (!created) return fail(404, { error: 'Could not remix that project.' });
 		redirect(303, `/project/${created.projectId}`);
+	},
+
+	delete: async ({ request, locals }) => {
+		const form = await request.formData();
+		const projectId = String(form.get('projectId') ?? '');
+		if (!projectId) return fail(400, { error: 'Missing creation.' });
+		const result = await deleteProject(locals.db, projectId, {
+			isParent: Boolean(locals.user),
+			kidId: locals.kid?.id
+		});
+		if (result === 'not_found') return fail(404, { error: 'Creation not found.' });
+		if (result === 'forbidden') return fail(403, { error: 'Not allowed.' });
+		return { ok: true };
 	}
 };
