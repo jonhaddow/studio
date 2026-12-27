@@ -21,7 +21,8 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 		.select({
 			html: version.html,
 			kidId: project.kidId,
-			shared: project.shared
+			shared: project.shared,
+			currentVersionId: project.currentVersionId
 		})
 		.from(version)
 		.innerJoin(project, eq(version.projectId, project.id))
@@ -29,11 +30,13 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 
 	if (!row) error(404, 'Not found');
 
-	// Parents can preview any version; kids can preview their own or shared Arcade projects.
+	// Parents and owners can preview any version; other kids and public visitors can only
+	// preview the currently published version of a shared Arcade project.
+	const signedIn = Boolean(locals.user || locals.kid);
 	const isParent = Boolean(locals.user);
 	const isOwner = locals.kid?.id === row.kidId;
-	if (!isParent && !isOwner && !row.shared) {
-		error(403, 'Not allowed');
+	if (!isParent && !isOwner && (!row.shared || row.currentVersionId !== params.id)) {
+		error(signedIn ? 403 : 404, signedIn ? 'Not allowed' : 'Not found');
 	}
 
 	return new Response(row.html, {

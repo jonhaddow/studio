@@ -15,8 +15,11 @@ import {
 
 if (dev) await import('./node-shims.ts');
 
-/** Pages anyone can reach without signing in. */
-const PUBLIC = [/^\/login$/, /^\/auth\//];
+/** Auth endpoints anyone can reach (GET or POST) without signing in. */
+const PUBLIC_AUTH = [/^\/login$/, /^\/auth\//];
+
+/** Arcade and shared creation routes readable (GET/HEAD only) without signing in. */
+const PUBLIC_READ = [/^\/$/, /^\/project\/[^/]+$/, /^\/sandbox\/[^/]+$/];
 
 /** Sent with every non-sandbox page and endpoint. */
 const SECURITY_HEADERS = {
@@ -58,8 +61,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	const path = event.url.pathname;
 	const signedIn = Boolean(event.locals.user || event.locals.kid);
-	if (!signedIn && !PUBLIC.some((p) => p.test(path))) {
-		if (event.request.method !== 'GET') error(401, 'Please sign in');
+	const isRead = event.request.method === 'GET' || event.request.method === 'HEAD';
+	const isPublic =
+		PUBLIC_AUTH.some((p) => p.test(path)) || (isRead && PUBLIC_READ.some((p) => p.test(path)));
+	if (!signedIn && !isPublic) {
+		if (!isRead) error(401, 'Please sign in');
 		redirect(303, `/login?next=${encodeURIComponent(path + event.url.search)}`);
 	}
 

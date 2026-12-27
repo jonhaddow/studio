@@ -64,6 +64,41 @@ test('parent pairs a kid device, kid builds, undoes, and shares to Arcade', asyn
 	await kidPage.getByRole('link', { name: /Arcade/ }).click();
 	await expect(kidPage.getByRole('heading', { name: 'Star Catcher' })).toBeVisible();
 
+	// 6b. Signed-out friend can browse the public Arcade and play shared creations without Workshop UI.
+	const guestContext = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+	const guestPage = await guestContext.newPage();
+	await open(guestPage, '/');
+	await expect(guestPage.getByRole('heading', { name: 'Play what everyone built' })).toBeVisible();
+	await expect(guestPage.getByRole('heading', { name: 'Star Catcher' })).toBeVisible();
+	await expect(guestPage.getByRole('link', { name: /Workshop/ })).toBeHidden();
+	await expect(guestPage.getByRole('link', { name: /Parents/ })).toBeHidden();
+	await expect(guestPage.getByRole('button', { name: 'Remix' })).toBeHidden();
+	await expect(guestPage.getByRole('button', { name: 'Sign out' })).toBeHidden();
+	await expect(guestPage.getByRole('link', { name: 'Sign in' })).toBeVisible();
+
+	await guestPage.getByRole('link', { name: /Play/ }).click();
+	await expect(guestPage).toHaveURL(/\/project\/.+\?play=1/);
+	const guestIframe = guestPage.locator('iframe');
+	await expect(guestIframe).toHaveAttribute('sandbox', 'allow-scripts');
+	const guestSandboxSrc = await guestIframe.getAttribute('src');
+	expect(guestSandboxSrc).toBe(sandboxSrc);
+	const guestSandboxRes = await guestPage.request.get(guestSandboxSrc!);
+	expect(guestSandboxRes.status()).toBe(200);
+	expect(guestSandboxRes.headers()['content-security-policy'] ?? '').toContain(
+		'sandbox allow-scripts'
+	);
+
+	await guestPage.getByRole('button', { name: /Exit Fullscreen/ }).click();
+	await expect(guestPage.getByRole('link', { name: /Arcade/ }).first()).toBeVisible();
+	await expect(guestPage.getByText('Builder Chat')).toBeHidden();
+	await expect(guestPage.getByRole('button', { name: /Remix/ })).toBeHidden();
+
+	// Signed-out visitors cannot reach Parent Mode or invoke write actions.
+	await guestPage.goto('/parent');
+	await expect(guestPage).toHaveURL(/\/login/);
+	const postRes = await guestPage.request.post('/?/newBlank', { form: { title: 'Nope' } });
+	expect(postRes.status()).toBe(401);
+
 	// 7. Kid deletes a creation from the Workshop card (with confirmation) and from the project page.
 	await kidPage.getByRole('link', { name: /Workshop/ }).click();
 	await expect(kidPage.getByRole('heading', { name: 'Star Catcher' })).toBeVisible();
@@ -77,11 +112,15 @@ test('parent pairs a kid device, kid builds, undoes, and shares to Arcade', asyn
 	await kidPage.getByRole('button', { name: 'Delete', exact: true }).click();
 	await expect(kidPage.getByText('No creations yet')).toBeVisible();
 
-	// Create another creation and delete it from inside the project page.
+	// Create another creation (unshared): guests cannot view it, and kid can delete it from inside the project page.
 	await kidPage.getByPlaceholder(/Name your new game/).fill('Temp Game');
 	await kidPage.getByRole('button', { name: '+ New Creation' }).click();
 	await expect(kidPage).toHaveURL(/\/project\//);
 	await expect(kidPage.getByRole('heading', { name: 'Temp Game' })).toBeVisible();
+
+	const unsharedRes = await guestPage.request.get(kidPage.url());
+	expect(unsharedRes.status()).toBe(404);
+	await guestContext.close();
 
 	await kidPage.getByRole('button', { name: /Delete/ }).click();
 	await kidPage.getByRole('button', { name: 'Yes, delete' }).click();
