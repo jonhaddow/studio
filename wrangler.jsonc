@@ -19,7 +19,7 @@
 		// Public OAuth client ID; the secret is a Worker secret (GOOGLE_CLIENT_SECRET).
 		"GOOGLE_CLIENT_ID": "856408914710-dgcs4pkdkahr6jchr0pefodiobhjrmv4.apps.googleusercontent.com",
 		// Default Gemini model for app generation.
-		"GEMINI_MODEL": "gemini-2.5-flash"
+		"GEMINI_MODEL": "gemini-3.5-flash-lite"
 	},
 	// Off: branch previews would share the live D1 database.
 	"preview_urls": false,
