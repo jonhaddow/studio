@@ -70,12 +70,19 @@
 				<div class="studio-card p-10 text-center">
 					<div class="text-5xl">🕹️</div>
 					<h2 class="font-display mt-3 text-2xl font-extrabold">The Arcade is waiting!</h2>
-					<p class="mt-1 text-sm font-medium text-[#5a5d82]">
-						Build something in your Workshop and tap “Share to Arcade” so everyone can play it here.
-					</p>
-					<a href="/" class="btn-tactile btn-violet mt-5 px-5 py-3 text-sm no-underline">
-						Go to Workshop
-					</a>
+					{#if data.parent || data.kid}
+						<p class="mt-1 text-sm font-medium text-[#5a5d82]">
+							Build something in your Workshop and tap “Share to Arcade” so everyone can play it
+							here.
+						</p>
+						<a href="/" class="btn-tactile btn-violet mt-5 px-5 py-3 text-sm no-underline">
+							Go to Workshop
+						</a>
+					{:else}
+						<p class="mt-1 text-sm font-medium text-[#5a5d82]">
+							No creations have been shared here yet — check back soon!
+						</p>
+					{/if}
 				</div>
 			{:else}
 				<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

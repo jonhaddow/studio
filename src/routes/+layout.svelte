@@ -6,7 +6,10 @@
 	let { data, children }: LayoutProps = $props();
 
 	let isLogin = $derived(page.url.pathname === '/login');
-	let tab = $derived(page.url.searchParams.get('tab') === 'arcade' ? 'arcade' : 'workshop');
+	let signedIn = $derived(Boolean(data.parent || data.kid));
+	let tab = $derived(
+		!signedIn || page.url.searchParams.get('tab') === 'arcade' ? 'arcade' : 'workshop'
+	);
 	let onHome = $derived(page.url.pathname === '/');
 	let onParent = $derived(page.url.pathname.startsWith('/parent'));
 </script>
@@ -35,17 +38,19 @@
 				</a>
 
 				<nav aria-label="Main" class="flex items-center gap-2">
+					{#if signedIn}
+						<a
+							href="/"
+							class="btn-tactile px-4 py-2 text-sm no-underline {onHome && tab === 'workshop'
+								? 'btn-violet'
+								: 'btn-white'}"
+						>
+							<span>🛠️</span>
+							<span>Workshop</span>
+						</a>
+					{/if}
 					<a
-						href="/"
-						class="btn-tactile px-4 py-2 text-sm no-underline {onHome && tab === 'workshop'
-							? 'btn-violet'
-							: 'btn-white'}"
-					>
-						<span>🛠️</span>
-						<span>Workshop</span>
-					</a>
-					<a
-						href="/?tab=arcade"
+						href={signedIn ? '/?tab=arcade' : '/'}
 						class="btn-tactile px-4 py-2 text-sm no-underline {onHome && tab === 'arcade'
 							? 'btn-emerald'
 							: 'btn-white'}"
@@ -67,26 +72,32 @@
 				</nav>
 
 				<div class="flex items-center gap-2.5">
-					{#if data.kid}
-						<div
-							class="flex items-center gap-2 rounded-full border-2 border-[#c7d6ff] bg-white px-3 py-1 text-sm font-bold"
-						>
-							<span class="text-lg">{data.kid.avatar}</span>
-							<span>{data.kid.name}</span>
-						</div>
-					{:else if data.parent}
-						<div
-							class="hidden items-center gap-2 rounded-full border-2 border-[#c7d6ff] bg-white px-3 py-1 text-sm font-bold sm:flex"
-						>
-							<span>👋</span>
-							<span>{data.parent.name}</span>
-						</div>
+					{#if signedIn}
+						{#if data.kid}
+							<div
+								class="flex items-center gap-2 rounded-full border-2 border-[#c7d6ff] bg-white px-3 py-1 text-sm font-bold"
+							>
+								<span class="text-lg">{data.kid.avatar}</span>
+								<span>{data.kid.name}</span>
+							</div>
+						{:else if data.parent}
+							<div
+								class="hidden items-center gap-2 rounded-full border-2 border-[#c7d6ff] bg-white px-3 py-1 text-sm font-bold sm:flex"
+							>
+								<span>👋</span>
+								<span>{data.parent.name}</span>
+							</div>
+						{/if}
+						<form method="POST" action="/logout">
+							<button type="submit" class="btn-tactile btn-white px-3 py-1.5 text-xs">
+								Sign out
+							</button>
+						</form>
+					{:else}
+						<a href="/login" class="btn-tactile btn-white px-3.5 py-1.5 text-xs no-underline">
+							Sign in
+						</a>
 					{/if}
-					<form method="POST" action="/logout">
-						<button type="submit" class="btn-tactile btn-white px-3 py-1.5 text-xs">
-							Sign out
-						</button>
-					</form>
 				</div>
 			</div>
 		</header>

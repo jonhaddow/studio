@@ -30,10 +30,13 @@ async function loadProjectAndAccess(db: App.Locals['db'], locals: App.Locals, id
 
 	if (!row) error(404, 'Creation not found');
 
+	const signedIn = Boolean(locals.user || locals.kid);
 	const isParent = Boolean(locals.user);
 	const isOwner = locals.kid?.id === row.kidId;
 	const canEdit = isParent || isOwner;
-	if (!canEdit && !row.shared) error(403, 'Not allowed');
+	if (!canEdit && !row.shared) {
+		error(signedIn ? 403 : 404, signedIn ? 'Not allowed' : 'Creation not found');
+	}
 
 	return { row, canEdit };
 }
@@ -42,16 +45,18 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const { row, canEdit } = await loadProjectAndAccess(locals.db, locals, params.id);
 
 	const [versions, messages, usage] = await Promise.all([
-		locals.db
-			.select({
-				id: version.id,
-				parentVersionId: version.parentVersionId,
-				summary: version.summary,
-				createdAt: version.createdAt
-			})
-			.from(version)
-			.where(eq(version.projectId, row.id))
-			.orderBy(desc(version.createdAt)),
+		canEdit
+			? locals.db
+					.select({
+						id: version.id,
+						parentVersionId: version.parentVersionId,
+						summary: version.summary,
+						createdAt: version.createdAt
+					})
+					.from(version)
+					.where(eq(version.projectId, row.id))
+					.orderBy(desc(version.createdAt))
+			: Promise.resolve([]),
 		canEdit
 			? locals.db
 					.select({
@@ -177,6 +182,7 @@ export const actions: Actions = {
 	},
 
 	remix: async ({ params, locals }) => {
+		if (!locals.user && !locals.kid) return fail(401, { error: 'Please sign in.' });
 		const { row } = await loadProjectAndAccess(locals.db, locals, params.id);
 		const targetKidId = locals.kid?.id ?? row.kidId;
 		const created = await remixProject(locals.db, row.id, targetKidId);

@@ -30,8 +30,21 @@ async function resolveActiveKidId(
 }
 
 export const load: PageServerLoad = async ({ locals, url }) => {
-	const tab = url.searchParams.get('tab') === 'arcade' ? 'arcade' : 'workshop';
+	const signedIn = Boolean(locals.user || locals.kid);
 	const arcade = await listArcadeProjects(locals.db);
+
+	if (!signedIn) {
+		return {
+			tab: 'arcade' as const,
+			projects: [],
+			arcade,
+			usage: null,
+			templates: [],
+			activeKidId: null
+		};
+	}
+
+	const tab = url.searchParams.get('tab') === 'arcade' ? 'arcade' : 'workshop';
 
 	if (locals.kid) {
 		const [projects, usage] = await Promise.all([
@@ -129,6 +142,7 @@ export const actions: Actions = {
 	},
 
 	delete: async ({ request, locals }) => {
+		if (!locals.user && !locals.kid) return fail(401, { error: 'Please sign in.' });
 		const form = await request.formData();
 		const projectId = String(form.get('projectId') ?? '');
 		if (!projectId) return fail(400, { error: 'Missing creation.' });

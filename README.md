@@ -6,7 +6,7 @@ A safe, iPad-first AI workshop for building and playing interactive HTML5 games 
 
 - **AI Builder:** Chat or speak ideas to Gemini (`gemini-3.5-flash-lite`) to generate and iterate on self-contained HTML5 games and apps, with 1-tap version Undo and remixable starter templates.
 - **Air-gapped Sandbox:** Generated apps run in a sandboxed `<iframe>` at `/sandbox/[versionId]` with a strict Content Security Policy (`sandbox allow-scripts; default-src 'none'; connect-src 'none'`) — no network requests, no cookies, no access to the parent app.
-- **Family Arcade:** Share finished creations to a private household arcade where everyone can play or remix them.
+- **Family Arcade:** Share finished creations to a public arcade where friends and family can play them without signing in, while signed-in makers can also remix them.
 - **Parent Mode & Kid Pairing:** Parents sign in with Google to manage kid profiles, daily prompt budgets, and 6-digit one-time device pairing codes (no passwords or Apple Developer account needed for kids' iPads).
 
 ## Tech stack

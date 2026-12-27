@@ -3,6 +3,7 @@
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+	let signedIn = $derived(Boolean(data.parent || data.kid));
 
 	let promptText = $state('');
 	let building = $state(false);
@@ -86,10 +87,23 @@
 	<!-- Project toolbar -->
 	<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
 		<div class="flex items-center gap-3">
-			<a href="/" class="btn-tactile btn-white px-3.5 py-2 text-sm no-underline">← Back</a>
+			<a
+				href={signedIn && !data.canEdit ? '/?tab=arcade' : '/'}
+				class="btn-tactile btn-white px-3.5 py-2 text-sm no-underline"
+			>
+				{data.canEdit ? '← Back' : '← Arcade'}
+			</a>
 			<div class="flex items-center gap-2">
 				<span class="text-2xl">{data.project.emoji}</span>
 				<h1 class="font-display text-xl font-extrabold sm:text-2xl">{data.project.title}</h1>
+				{#if !data.canEdit}
+					<span
+						class="inline-flex items-center gap-1 rounded-full bg-[#eff4ff] px-2.5 py-0.5 text-xs font-extrabold text-[#1a1744]"
+					>
+						<span>{data.project.kidAvatar}</span>
+						<span>{data.project.kidName}</span>
+					</span>
+				{/if}
 			</div>
 		</div>
 
@@ -157,7 +171,7 @@
 						🗑️ Delete
 					</button>
 				{/if}
-			{:else}
+			{:else if signedIn}
 				<form method="POST" action="?/remix">
 					<button type="submit" class="btn-tactile btn-violet px-4 py-2 text-xs">
 						Remix into my Workshop
@@ -223,7 +237,7 @@
 								onclick={() => (fullscreen = false)}
 								class="btn-tactile btn-violet px-3.5 py-1.5 text-xs"
 							>
-								← Back to Builder
+								{data.canEdit ? '← Back to Builder' : '✕ Exit Fullscreen'}
 							</button>
 						</div>
 					</div>
