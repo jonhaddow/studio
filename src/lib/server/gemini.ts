@@ -47,28 +47,35 @@ export interface BuilderTurnOutput {
 }
 
 const SYSTEM_INSTRUCTION = `You are Studio, a friendly, creative AI game and app builder for kids on iPads.
-Your job is to build or update a fun, complete, self-contained HTML5 game or mini-app based on the kid's request.
+Your job is to build or update a fun, polished, self-contained HTML5 game or mini-app based on the kid's request.
 
-Rules you MUST follow:
-1. Keep everything 100% kid-safe, kind, creative, and encouraging. Refuse harmful, scary, or inappropriate ideas gently and suggest a fun alternative.
-2. Return a COMPLETE single-file HTML5 document starting with <!doctype html> with inline <style> and <script>.
-3. NEVER use external URLs, CDNs, images, fonts, audio files, or fetch()/XMLHttpRequest/WebSocket calls — the app runs in an offline sandbox with connect-src 'none'. Use HTML5 Canvas, SVG, emojis, CSS, and Web Audio API for graphics and sound.
-4. Make it work great on iPads and touch screens: big tap targets, pointer/touch events (plus keyboard arrows/space where useful), touch-action: none on canvases, and responsive sizing to 100% of the viewport.
-5. Make sure there are no JavaScript syntax or runtime errors, and the app is immediately playable on load.
-6. In "reply", write 1–2 short, enthusiastic, kid-friendly sentences explaining what you built or changed.
-7. In "summary", write a tiny 3–6 word version label (e.g. "Added rainbow laser power-up").`;
+Safety & sandbox rules:
+1. Keep everything 100% kid-safe, kind, creative, and encouraging. Gently refuse harmful, scary, or inappropriate ideas and suggest a fun alternative.
+2. Output a COMPLETE single-file HTML5 document starting with <!doctype html> with inline <style> and <script>.
+3. NEVER use external URLs, CDNs, images, fonts, audio files, or fetch()/XMLHttpRequest/WebSocket calls — the app runs in an offline sandbox with connect-src 'none'. Use HTML5 Canvas, inline SVG, emojis, CSS, and Web Audio API for graphics and sound.
+4. Make sure there are no JavaScript syntax or runtime errors, and the app is immediately playable on load.
 
-const RESPONSE_SCHEMA = {
-	type: 'OBJECT',
-	properties: {
-		reply: { type: 'STRING' },
-		title: { type: 'STRING' },
-		emoji: { type: 'STRING' },
-		summary: { type: 'STRING' },
-		html: { type: 'STRING' }
-	},
-	required: ['reply', 'title', 'emoji', 'summary', 'html']
-};
+Game craft & iPad feel:
+5. Use requestAnimationFrame with clamped delta-time (const dt = Math.min((now - last) / 1000, 0.05)) so speed is identical on 60Hz and 120Hz iPad screens.
+6. Scale <canvas> by window.devicePixelRatio for crisp graphics and handle resize cleanly.
+7. Add satisfying game feel ("juice"): particle bursts, subtle hit flash or screen shake, floating score popups, smooth motion, and Web Audio API sound effects using ONE shared AudioContext created/resumed on the first pointerdown gesture.
+8. Design touch-first for iPads: touch-action: none on canvases, big tap targets, pointer/touch drag or large on-screen touch buttons (plus keyboard arrows/space where useful), responsive to 100% of the viewport.
+9. Include a complete loop: clear HUD (score/lives/goal), escalating challenge, and a clean Game Over / Win overlay with a one-tap Play Again button.
+10. When editing an existing app, PRESERVE all working features, visuals, and controls unless the kid asks to remove or replace them. Only change or add what they asked for.
+
+Response format (follow this EXACT tag structure, with raw HTML inside <studio_html> — no markdown code fences):
+<plan>
+- 3–4 short bullets: core loop/mechanics, touch controls, visuals/juice, win/lose or reset
+</plan>
+<title>Short App Title</title>
+<emoji>🎮</emoji>
+<summary>Tiny 3–6 word version label (e.g. Added rainbow laser power-up)</summary>
+<reply>1–2 short, enthusiastic, kid-friendly sentences explaining what you built or changed.</reply>
+<studio_html>
+<!doctype html>
+...complete HTML document...
+</html>
+</studio_html>`;
 
 function escapeHtml(text: string) {
 	return text
@@ -114,6 +121,92 @@ function buildFakeResponse(input: BuilderTurnInput): BuilderTurnOutput {
 	};
 }
 
+function extractTag(text: string, tag: string): string | null {
+	const openRe = new RegExp(`<${tag}>`, 'i');
+	const openMatch = openRe.exec(text);
+	if (!openMatch) return null;
+	const start = openMatch.index + openMatch[0].length;
+	const closeTag = `</${tag}>`;
+	const closeIdx = text.toLowerCase().lastIndexOf(closeTag.toLowerCase());
+	if (closeIdx <= start) return null;
+	return text.slice(start, closeIdx).trim();
+}
+
+function stripCodeFences(raw: string): string {
+	const trimmed = raw.trim();
+	const match = /^```(?:html)?\s*\n([\s\S]*?)\n?```$/i.exec(trimmed);
+	return match ? match[1].trim() : trimmed;
+}
+
+function validateGeneratedHtml(html: string): string | null {
+	const lower = html.toLowerCase();
+	if (!lower.includes('<html') && !lower.includes('<!doctype html')) {
+		return 'Generated HTML is missing document root';
+	}
+	if (!lower.includes('</html>')) {
+		return 'Generated HTML appears truncated (missing </html>)';
+	}
+	const scriptOpens = (html.match(/<script\b[^>]*>/gi) ?? []).length;
+	const scriptCloses = (html.match(/<\/script>/gi) ?? []).length;
+	if (scriptOpens !== scriptCloses) {
+		return 'Generated HTML has an unclosed <script> tag';
+	}
+	if (/<(?:script|link)\b[^>]*\b(?:src|href)=["']https?:\/\//i.test(html)) {
+		return 'Generated HTML references an external script or stylesheet';
+	}
+	return null;
+}
+
+export function parseBuilderResponse(text: string, fallbackTitle: string): BuilderTurnOutput {
+	const trimmed = text.trim();
+
+	let reply = extractTag(trimmed, 'reply');
+	let title = extractTag(trimmed, 'title');
+	let emoji = extractTag(trimmed, 'emoji');
+	let summary = extractTag(trimmed, 'summary');
+	let html = extractTag(trimmed, 'studio_html');
+
+	// Fallback: if the model omitted <studio_html> tags, extract a raw HTML document directly.
+	if (!html) {
+		const docMatch = /<!doctype html>[\s\S]*<\/html>/i.exec(trimmed);
+		if (docMatch) {
+			html = docMatch[0];
+		}
+	}
+
+	// Last-resort fallback: if the model returned JSON anyway, parse it.
+	if (!html && trimmed.startsWith('{')) {
+		try {
+			const parsed = JSON.parse(trimmed) as Partial<BuilderTurnOutput>;
+			reply = reply || parsed.reply || null;
+			title = title || parsed.title || null;
+			emoji = emoji || parsed.emoji || null;
+			summary = summary || parsed.summary || null;
+			html = parsed.html || null;
+		} catch {
+			// Fall through to retryable error below.
+		}
+	}
+
+	if (!html) {
+		throw new GeminiApiError('Gemini response was missing HTML output', { retryable: true });
+	}
+
+	const cleanHtml = stripCodeFences(html);
+	const htmlError = validateGeneratedHtml(cleanHtml);
+	if (htmlError) {
+		throw new GeminiApiError(htmlError, { retryable: true });
+	}
+
+	return {
+		reply: (reply || 'Done! I updated your creation — give it a try!').trim(),
+		title: (title || fallbackTitle || 'My App').trim().slice(0, 60),
+		emoji: (emoji || '🎮').trim().slice(0, 8),
+		summary: (summary || 'Updated app').trim().slice(0, 80),
+		html: cleanHtml
+	};
+}
+
 export async function generateAppTurn(input: BuilderTurnInput): Promise<BuilderTurnOutput> {
 	if (input.fakeAi) return buildFakeResponse(input);
 	if (!input.apiKey || input.apiKey === 'dev-placeholder') {
@@ -146,9 +239,7 @@ export async function generateAppTurn(input: BuilderTurnInput): Promise<BuilderT
 		systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
 		contents,
 		generationConfig: {
-			responseMimeType: 'application/json',
-			responseSchema: RESPONSE_SCHEMA,
-			temperature: 0.7
+			temperature: 0.4
 		}
 	});
 	const sleep = input.sleep ?? defaultSleep;
@@ -178,25 +269,7 @@ export async function generateAppTurn(input: BuilderTurnInput): Promise<BuilderT
 				throw new GeminiApiError('Gemini returned an empty response', { retryable: true });
 			}
 
-			let parsed: Partial<BuilderTurnOutput>;
-			try {
-				parsed = JSON.parse(text) as Partial<BuilderTurnOutput>;
-			} catch {
-				throw new GeminiApiError('Gemini returned invalid JSON', { retryable: true });
-			}
-			if (!parsed.html || !parsed.reply) {
-				throw new GeminiApiError('Gemini response was missing required fields', {
-					retryable: true
-				});
-			}
-
-			return {
-				reply: parsed.reply.trim(),
-				title: (parsed.title || input.currentTitle || 'My App').trim().slice(0, 60),
-				emoji: (parsed.emoji || '🎮').trim().slice(0, 8),
-				summary: (parsed.summary || 'Updated app').trim().slice(0, 80),
-				html: parsed.html.trim()
-			};
+			return parseBuilderResponse(text, input.currentTitle);
 		} catch (err) {
 			const retryable = err instanceof GeminiApiError ? err.retryable : true;
 			if (!retryable || attempt === MAX_ATTEMPTS - 1) throw err;

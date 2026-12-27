@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { project, version } from '#lib/server/db/schema.ts';
+import { injectSandboxErrorReporter } from '#lib/server/sandbox.ts';
 import type { RequestHandler } from './$types';
 
 const SANDBOX_CSP = [
@@ -39,7 +40,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 		error(signedIn ? 403 : 404, signedIn ? 'Not allowed' : 'Not found');
 	}
 
-	return new Response(row.html, {
+	return new Response(injectSandboxErrorReporter(row.html, params.id), {
 		headers: {
 			'Content-Type': 'text/html; charset=utf-8',
 			'Content-Security-Policy': SANDBOX_CSP,

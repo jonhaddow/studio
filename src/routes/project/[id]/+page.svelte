@@ -14,10 +14,46 @@
 	let mobilePane = $state<'play' | 'build'>('play');
 	let confirmingDelete = $state(false);
 	let messagesEl = $state<HTMLDivElement | null>(null);
+	let iframeEl = $state<HTMLIFrameElement | null>(null);
+	let sandboxError = $state<{ message: string; line: number } | null>(null);
 
 	$effect(() => {
 		if (data.startPlay) fullscreen = true;
 	});
+
+	$effect(() => {
+		void data.project.currentVersionId;
+		void reloadKey;
+		sandboxError = null;
+	});
+
+	$effect(() => {
+		function onMessage(ev: MessageEvent) {
+			if (!iframeEl || ev.source !== iframeEl.contentWindow) return;
+			const payload = ev.data as {
+				type?: unknown;
+				versionId?: unknown;
+				message?: unknown;
+				line?: unknown;
+			} | null;
+			if (!payload || payload.type !== 'studio:sandbox-error') return;
+			if (payload.versionId !== data.project.currentVersionId) return;
+			const msg = typeof payload.message === 'string' ? payload.message.trim() : '';
+			if (!msg) return;
+			sandboxError = {
+				message: msg.slice(0, 300),
+				line: typeof payload.line === 'number' && Number.isFinite(payload.line) ? payload.line : 0
+			};
+		}
+		window.addEventListener('message', onMessage);
+		return () => window.removeEventListener('message', onMessage);
+	});
+
+	let fixPrompt = $derived(
+		sandboxError
+			? `Fix this JavaScript error so the app works properly: "${sandboxError.message}"${sandboxError.line > 0 ? ` (line ${sandboxError.line})` : ''}. Keep all existing features.`
+			: ''
+	);
 
 	$effect(() => {
 		void data.messages.length;
@@ -227,7 +263,7 @@
 			<div
 				class={fullscreen
 					? 'fixed inset-0 z-50 flex flex-col bg-[#0f1024]'
-					: 'studio-card flex h-[68vh] min-h-[420px] flex-col overflow-hidden lg:h-[76vh]'}
+					: 'studio-card relative flex h-[68vh] min-h-[420px] flex-col overflow-hidden lg:h-[76vh]'}
 			>
 				{#if fullscreen}
 					<div class="flex items-center justify-between bg-[#1a1744] px-4 py-2.5 text-white">
@@ -257,12 +293,61 @@
 				{#if data.project.currentVersionId}
 					{#key `${data.project.currentVersionId}-${reloadKey}`}
 						<iframe
+							bind:this={iframeEl}
 							title={data.project.title}
 							src="/sandbox/{data.project.currentVersionId}"
 							sandbox="allow-scripts"
 							class="h-full w-full flex-1 border-0 bg-white"
 						></iframe>
 					{/key}
+					{#if sandboxError && data.canEdit}
+						<div
+							role="alert"
+							class="absolute right-3 bottom-3 left-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-amber-300 bg-amber-50/95 px-3.5 py-2.5 shadow-lg backdrop-blur-xs"
+						>
+							<div class="min-w-0 flex-1">
+								<p class="text-xs font-extrabold text-amber-950">
+									🔧 Oops, something got stuck in your app!
+								</p>
+								<p class="truncate font-mono text-[11px] font-semibold text-amber-800">
+									{sandboxError.message}
+								</p>
+							</div>
+							<div class="flex items-center gap-1.5">
+								<form
+									method="POST"
+									action="?/prompt"
+									use:enhance={() => {
+										building = true;
+										return async ({ result, update }) => {
+											building = false;
+											if (result.type === 'success') {
+												sandboxError = null;
+											}
+											await update();
+										};
+									}}
+								>
+									<input type="hidden" name="prompt" value={fixPrompt} />
+									<button
+										type="submit"
+										disabled={building}
+										class="btn-tactile btn-violet px-3.5 py-1.5 text-xs"
+									>
+										{building ? 'Fixing…' : '✨ Fix it!'}
+									</button>
+								</form>
+								<button
+									type="button"
+									onclick={() => (sandboxError = null)}
+									aria-label="Dismiss error"
+									class="btn-tactile btn-white px-2 py-1.5 text-xs"
+								>
+									✕
+								</button>
+							</div>
+						</div>
+					{/if}
 				{:else}
 					<div class="grid h-full place-items-center p-8 text-center">
 						<div class="max-w-sm space-y-3">
