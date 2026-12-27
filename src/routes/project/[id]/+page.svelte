@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { tick } from 'svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -15,6 +16,15 @@
 
 	$effect(() => {
 		if (data.startPlay) fullscreen = true;
+	});
+
+	$effect(() => {
+		void data.messages.length;
+		void building;
+		void mobilePane;
+		void tick().then(() => {
+			if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
+		});
 	});
 
 	let currentIdx = $derived(data.versions.findIndex((v) => v.id === data.project.currentVersionId));
@@ -285,53 +295,51 @@
 					</div>
 				</div>
 
-				<!-- Messages list (flex-col-reverse locks scroll to the bottom; mb-auto keeps short chats at the top) -->
+				<!-- Messages list -->
 				<div
 					bind:this={messagesEl}
 					data-testid="builder-messages"
-					class="flex flex-1 flex-col-reverse overflow-y-auto p-4"
+					class="flex-1 space-y-3 overflow-y-auto p-4"
 				>
-					<div class="mb-auto w-full shrink-0 space-y-3">
-						{#if data.messages.length === 0}
-							<div class="space-y-3">
-								<p class="text-sm font-bold text-[#5a5d82]">Try asking Studio:</p>
-								<div class="flex flex-wrap gap-2">
-									{#each QUICK_IDEAS as idea (idea)}
-										<button
-											type="button"
-											onclick={() => (promptText = idea)}
-											class="cursor-pointer rounded-2xl border-2 border-[#c7d6ff] bg-[#eff4ff] px-3.5 py-2 text-left text-xs font-bold text-[#1a1744] hover:border-[#5b4bff]"
-										>
-											{idea}
-										</button>
-									{/each}
-								</div>
-							</div>
-						{:else}
-							{#each data.messages as m (m.id)}
-								<div class="flex {m.role === 'user' ? 'justify-end' : 'justify-start'}">
-									<div
-										class="max-w-[88%] rounded-2xl px-4 py-2.5 text-sm font-semibold leading-relaxed {m.role ===
-										'user'
-											? 'bg-[#5b4bff] text-white'
-											: 'border-2 border-[#dce7ff] bg-[#f7faff] text-[#1a1744]'}"
+					{#if data.messages.length === 0}
+						<div class="space-y-3">
+							<p class="text-sm font-bold text-[#5a5d82]">Try asking Studio:</p>
+							<div class="flex flex-wrap gap-2">
+								{#each QUICK_IDEAS as idea (idea)}
+									<button
+										type="button"
+										onclick={() => (promptText = idea)}
+										class="cursor-pointer rounded-2xl border-2 border-[#c7d6ff] bg-[#eff4ff] px-3.5 py-2 text-left text-xs font-bold text-[#1a1744] hover:border-[#5b4bff]"
 									>
-										{m.content}
-									</div>
-								</div>
-							{/each}
-						{/if}
-
-						{#if building}
-							<div class="flex justify-start">
+										{idea}
+									</button>
+								{/each}
+							</div>
+						</div>
+					{:else}
+						{#each data.messages as m (m.id)}
+							<div class="flex {m.role === 'user' ? 'justify-end' : 'justify-start'}">
 								<div
-									class="rounded-2xl border-2 border-[#c7d6ff] bg-[#eff4ff] px-4 py-2.5 text-sm font-extrabold text-[#5b4bff]"
+									class="max-w-[88%] rounded-2xl px-4 py-2.5 text-sm font-semibold leading-relaxed {m.role ===
+									'user'
+										? 'bg-[#5b4bff] text-white'
+										: 'border-2 border-[#dce7ff] bg-[#f7faff] text-[#1a1744]'}"
 								>
-									✨ Building your idea…
+									{m.content}
 								</div>
 							</div>
-						{/if}
-					</div>
+						{/each}
+					{/if}
+
+					{#if building}
+						<div class="flex justify-start">
+							<div
+								class="rounded-2xl border-2 border-[#c7d6ff] bg-[#eff4ff] px-4 py-2.5 text-sm font-extrabold text-[#5b4bff]"
+							>
+								✨ Building your idea…
+							</div>
+						</div>
+					{/if}
 				</div>
 
 				<!-- Prompt form + Voice mic -->
@@ -351,7 +359,6 @@
 						class="flex items-end gap-2"
 						use:enhance={() => {
 							building = true;
-							if (messagesEl) messagesEl.scrollTop = 0;
 							return async ({ result, update }) => {
 								building = false;
 								if (result.type === 'success') {

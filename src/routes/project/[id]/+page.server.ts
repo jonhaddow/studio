@@ -141,7 +141,7 @@ export const actions: Actions = {
 		} catch (err) {
 			const detail = err instanceof Error ? err.message : String(err);
 			console.error(`Gemini generation failed: ${detail}`);
-			if (err instanceof GeminiApiError && err.status === 429) {
+			if (err instanceof GeminiApiError && (err.status === 429 || err.status === 503)) {
 				return fail(503, {
 					error: 'Studio is a bit busy right now — wait a few seconds and try again!'
 				});

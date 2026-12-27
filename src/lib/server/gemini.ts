@@ -153,8 +153,7 @@ export async function generateAppTurn(input: BuilderTurnInput): Promise<BuilderT
 	});
 	const sleep = input.sleep ?? defaultSleep;
 
-	let lastError: unknown;
-	for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+	for (let attempt = 0; ; attempt++) {
 		let res: Response | undefined;
 		try {
 			res = await fetch(url, {
@@ -199,12 +198,9 @@ export async function generateAppTurn(input: BuilderTurnInput): Promise<BuilderT
 				html: parsed.html.trim()
 			};
 		} catch (err) {
-			lastError = err;
 			const retryable = err instanceof GeminiApiError ? err.retryable : true;
 			if (!retryable || attempt === MAX_ATTEMPTS - 1) throw err;
 			await sleep(retryDelayMs(attempt, res));
 		}
 	}
-
-	throw lastError;
 }
