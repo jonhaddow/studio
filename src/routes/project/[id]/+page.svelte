@@ -316,10 +316,12 @@
 						class="flex items-end gap-2"
 						use:enhance={() => {
 							building = true;
-							return async ({ update }) => {
+							return async ({ result, update }) => {
 								building = false;
-								promptText = '';
-								mobilePane = 'play';
+								if (result.type === 'success') {
+									promptText = '';
+									mobilePane = 'play';
+								}
 								await update();
 							};
 						}}
