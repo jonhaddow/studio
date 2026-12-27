@@ -1,0 +1,36 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "studio",
+	"compatibility_date": "2026-10-03",
+	"compatibility_flags": ["nodejs_als"],
+	"assets": {
+		"binding": "ASSETS"
+	},
+	// Served on studio.app.haddow.me.
+	"workers_dev": false,
+	"routes": [{ "pattern": "studio.app.haddow.me", "custom_domain": true }],
+	// Keeps request logs and console output (Workers Logs, free tier) for debugging.
+	"placement": { "mode": "smart" },
+	"observability": {
+		"enabled": true
+	},
+	"vars": {
+		"APP_ORIGIN": "https://studio.app.haddow.me",
+		// Public OAuth client ID; the secret is a Worker secret (GOOGLE_CLIENT_SECRET).
+		"GOOGLE_CLIENT_ID": "856408914710-dgcs4pkdkahr6jchr0pefodiobhjrmv4.apps.googleusercontent.com",
+		// Default Gemini model for app generation.
+		"GEMINI_MODEL": "gemini-2.5-flash"
+	},
+	// Off: branch previews would share the live D1 database.
+	"preview_urls": false,
+	"d1_databases": [
+		{
+			// Shared EU household database; tables and migrations are prefixed with studio_.
+			"binding": "DB",
+			"database_name": "household",
+			"database_id": "6724b5a2-ca6d-4e95-b211-0b81319419d5",
+			"migrations_dir": "drizzle",
+			"migrations_table": "d1_migrations_studio"
+		}
+	]
+}
