@@ -6,6 +6,36 @@ export interface BuilderTurnInput {
 	apiKey: string;
 	model: string;
 	fakeAi?: boolean;
+	sleep?: (ms: number) => Promise<void>;
+}
+
+export class GeminiApiError extends Error {
+	status?: number;
+	retryable: boolean;
+
+	constructor(message: string, opts: { status?: number; retryable?: boolean } = {}) {
+		super(message);
+		this.name = 'GeminiApiError';
+		this.status = opts.status;
+		this.retryable = opts.retryable ?? false;
+	}
+}
+
+const MAX_ATTEMPTS = 3;
+const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
+const RETRY_DELAYS_MS = [1000, 2500];
+
+const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+function retryDelayMs(attempt: number, res?: Response): number {
+	const header = res?.headers.get('retry-after');
+	if (header) {
+		const seconds = Number(header);
+		if (Number.isFinite(seconds) && seconds > 0) {
+			return Math.min(5000, Math.round(seconds * 1000));
+		}
+	}
+	return RETRY_DELAYS_MS[attempt] ?? 2500;
 }
 
 export interface BuilderTurnOutput {
@@ -112,41 +142,69 @@ export async function generateAppTurn(input: BuilderTurnInput): Promise<BuilderT
 	contents.push({ role: 'user', parts: [{ text: userParts.join('\n\n') }] });
 
 	const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(input.model)}:generateContent?key=${encodeURIComponent(input.apiKey)}`;
-	const res = await fetch(url, {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({
-			systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
-			contents,
-			generationConfig: {
-				responseMimeType: 'application/json',
-				responseSchema: RESPONSE_SCHEMA,
-				temperature: 0.7
-			}
-		})
+	const body = JSON.stringify({
+		systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
+		contents,
+		generationConfig: {
+			responseMimeType: 'application/json',
+			responseSchema: RESPONSE_SCHEMA,
+			temperature: 0.7
+		}
 	});
+	const sleep = input.sleep ?? defaultSleep;
 
-	if (!res.ok) {
-		const detail = await res.text().catch(() => '');
-		throw new Error(`Gemini API error (${res.status}): ${detail.slice(0, 200)}`);
+	let lastError: unknown;
+	for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+		let res: Response | undefined;
+		try {
+			res = await fetch(url, {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body
+			});
+
+			if (!res.ok) {
+				const detail = await res.text().catch(() => '');
+				throw new GeminiApiError(`Gemini API error (${res.status}): ${detail.slice(0, 200)}`, {
+					status: res.status,
+					retryable: RETRYABLE_STATUSES.has(res.status)
+				});
+			}
+
+			const data = (await res.json()) as {
+				candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+			};
+			const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+			if (!text) {
+				throw new GeminiApiError('Gemini returned an empty response', { retryable: true });
+			}
+
+			let parsed: Partial<BuilderTurnOutput>;
+			try {
+				parsed = JSON.parse(text) as Partial<BuilderTurnOutput>;
+			} catch {
+				throw new GeminiApiError('Gemini returned invalid JSON', { retryable: true });
+			}
+			if (!parsed.html || !parsed.reply) {
+				throw new GeminiApiError('Gemini response was missing required fields', {
+					retryable: true
+				});
+			}
+
+			return {
+				reply: parsed.reply.trim(),
+				title: (parsed.title || input.currentTitle || 'My App').trim().slice(0, 60),
+				emoji: (parsed.emoji || '🎮').trim().slice(0, 8),
+				summary: (parsed.summary || 'Updated app').trim().slice(0, 80),
+				html: parsed.html.trim()
+			};
+		} catch (err) {
+			lastError = err;
+			const retryable = err instanceof GeminiApiError ? err.retryable : true;
+			if (!retryable || attempt === MAX_ATTEMPTS - 1) throw err;
+			await sleep(retryDelayMs(attempt, res));
+		}
 	}
 
-	const data = (await res.json()) as {
-		candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-	};
-	const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-	if (!text) throw new Error('Gemini returned an empty response');
-
-	const parsed = JSON.parse(text) as Partial<BuilderTurnOutput>;
-	if (!parsed.html || !parsed.reply) {
-		throw new Error('Gemini response was missing required fields');
-	}
-
-	return {
-		reply: parsed.reply.trim(),
-		title: (parsed.title || input.currentTitle || 'My App').trim().slice(0, 60),
-		emoji: (parsed.emoji || '🎮').trim().slice(0, 8),
-		summary: (parsed.summary || 'Updated app').trim().slice(0, 80),
-		html: parsed.html.trim()
-	};
+	throw lastError;
 }
