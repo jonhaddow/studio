@@ -10,6 +10,7 @@
 	let fullscreen = $state(false);
 	let listening = $state(false);
 	let mobilePane = $state<'play' | 'build'>('play');
+	let confirmingDelete = $state(false);
 
 	$effect(() => {
 		if (data.startPlay) fullscreen = true;
@@ -129,6 +130,33 @@
 						{data.project.shared ? '🕹️ In Arcade' : 'Share to Arcade'}
 					</button>
 				</form>
+				{#if confirmingDelete}
+					<div
+						class="flex items-center gap-1.5 rounded-2xl border-2 border-red-200 bg-red-50 px-2.5 py-1"
+					>
+						<span class="text-xs font-extrabold text-red-700">Delete?</span>
+						<button
+							type="button"
+							onclick={() => (confirmingDelete = false)}
+							class="btn-tactile btn-white px-2.5 py-1 text-xs"
+						>
+							Cancel
+						</button>
+						<form method="POST" action="?/delete">
+							<button type="submit" class="btn-tactile btn-coral px-2.5 py-1 text-xs">
+								Yes, delete
+							</button>
+						</form>
+					</div>
+				{:else}
+					<button
+						type="button"
+						onclick={() => (confirmingDelete = true)}
+						class="btn-tactile btn-white px-3.5 py-2 text-xs text-red-600"
+					>
+						🗑️ Delete
+					</button>
+				{/if}
 			{:else}
 				<form method="POST" action="?/remix">
 					<button type="submit" class="btn-tactile btn-violet px-4 py-2 text-xs">

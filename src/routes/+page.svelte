@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 	let selectedKidId = $state<number | null>(null);
 	let effectiveKidId = $derived(selectedKidId ?? data.activeKidId);
+	let confirmingDeleteId = $state<string | null>(null);
 </script>
 
 <svelte:head>
@@ -182,44 +184,92 @@
 			{:else}
 				<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 					{#each data.projects as item (item.id)}
-						<a
-							href="/project/{item.id}"
-							class="studio-card group flex flex-col justify-between p-5 no-underline transition-transform hover:-translate-y-0.5"
+						<div
+							class="studio-card group flex flex-col justify-between p-5 transition-transform hover:-translate-y-0.5"
 						>
-							<div class="flex items-start justify-between gap-3">
-								<div class="grid h-14 w-14 place-items-center rounded-2xl bg-[#eff4ff] text-3xl">
-									{item.emoji}
+							<a href="/project/{item.id}" class="block flex-1 no-underline">
+								<div class="flex items-start justify-between gap-3">
+									<div class="grid h-14 w-14 place-items-center rounded-2xl bg-[#eff4ff] text-3xl">
+										{item.emoji}
+									</div>
+									<div class="flex flex-wrap justify-end gap-1.5">
+										{#if item.shared}
+											<span
+												class="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-extrabold text-emerald-800"
+											>
+												🕹️ In Arcade
+											</span>
+										{/if}
+										{#if data.parent}
+											<span
+												class="rounded-full bg-[#eff4ff] px-2.5 py-1 text-xs font-extrabold text-[#5a5d82]"
+											>
+												{item.kidAvatar}
+												{item.kidName}
+											</span>
+										{/if}
+									</div>
 								</div>
-								<div class="flex flex-wrap justify-end gap-1.5">
-									{#if item.shared}
-										<span
-											class="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-extrabold text-emerald-800"
-										>
-											🕹️ In Arcade
-										</span>
-									{/if}
-									{#if data.parent}
-										<span
-											class="rounded-full bg-[#eff4ff] px-2.5 py-1 text-xs font-extrabold text-[#5a5d82]"
-										>
-											{item.kidAvatar}
-											{item.kidName}
-										</span>
-									{/if}
-								</div>
-							</div>
 
-							<div class="mt-4">
-								<h3
-									class="font-display text-xl font-extrabold text-[#1a1744] group-hover:text-[#5b4bff]"
+								<div class="mt-4">
+									<h3
+										class="font-display text-xl font-extrabold text-[#1a1744] group-hover:text-[#5b4bff]"
+									>
+										{item.title}
+									</h3>
+								</div>
+							</a>
+
+							{#if confirmingDeleteId === item.id}
+								<div
+									class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t-2 border-[#eff4ff] pt-3"
 								>
-									{item.title}
-								</h3>
-								<p class="mt-1 text-xs font-bold text-[#5a5d82]">
-									{item.currentVersionId ? 'Tap to play & edit →' : 'Ready for your first idea →'}
-								</p>
-							</div>
-						</a>
+									<span class="text-xs font-extrabold text-red-700">Delete this creation?</span>
+									<div class="flex items-center gap-1.5">
+										<button
+											type="button"
+											onclick={() => (confirmingDeleteId = null)}
+											class="btn-tactile btn-white px-2.5 py-1 text-xs"
+										>
+											Cancel
+										</button>
+										<form
+											method="POST"
+											action="?/delete"
+											use:enhance={() => {
+												return async ({ update }) => {
+													confirmingDeleteId = null;
+													await update();
+												};
+											}}
+										>
+											<input type="hidden" name="projectId" value={item.id} />
+											<button type="submit" class="btn-tactile btn-coral px-2.5 py-1 text-xs">
+												Delete
+											</button>
+										</form>
+									</div>
+								</div>
+							{:else}
+								<div class="mt-4 flex items-center justify-between gap-2">
+									<a
+										href="/project/{item.id}"
+										class="text-xs font-bold text-[#5a5d82] no-underline group-hover:text-[#5b4bff]"
+									>
+										{item.currentVersionId ? 'Tap to play & edit →' : 'Ready for your first idea →'}
+									</a>
+									<button
+										type="button"
+										onclick={() => (confirmingDeleteId = item.id)}
+										aria-label="Delete {item.title}"
+										title="Delete {item.title}"
+										class="btn-tactile btn-white px-2.5 py-1 text-xs text-red-600"
+									>
+										🗑️
+									</button>
+								</div>
+							{/if}
+						</div>
 					{/each}
 				</div>
 			{/if}

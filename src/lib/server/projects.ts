@@ -244,3 +244,20 @@ export async function saveGeneratedVersion(
 	]);
 	return versionId;
 }
+
+/** Deletes a project if the actor is a parent or the owning kid. */
+export async function deleteProject(
+	db: DB,
+	projectId: string,
+	actor: { isParent: boolean; kidId?: number | null }
+): Promise<'deleted' | 'not_found' | 'forbidden'> {
+	const [row] = await db
+		.select({ id: project.id, kidId: project.kidId })
+		.from(project)
+		.where(eq(project.id, projectId));
+	if (!row) return 'not_found';
+	if (!actor.isParent && actor.kidId !== row.kidId) return 'forbidden';
+
+	await db.delete(project).where(eq(project.id, row.id));
+	return 'deleted';
+}

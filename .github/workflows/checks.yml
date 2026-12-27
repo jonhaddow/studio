@@ -19,13 +19,13 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - run: cp .dev.vars.example .dev.vars
       - run: npm ci
       - run: npm run lint
       - run: npm run check
       - run: npm test
       # Headless shell only: the tests never use full Chromium.
       - run: npx playwright install --with-deps --only-shell chromium
-      - run: cp .dev.vars.example .dev.vars
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v7
         if: failure()
