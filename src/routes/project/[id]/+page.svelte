@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { tick } from 'svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -12,9 +13,19 @@
 	let listening = $state(false);
 	let mobilePane = $state<'play' | 'build'>('play');
 	let confirmingDelete = $state(false);
+	let messagesEl = $state<HTMLDivElement | null>(null);
 
 	$effect(() => {
 		if (data.startPlay) fullscreen = true;
+	});
+
+	$effect(() => {
+		void data.messages.length;
+		void building;
+		void mobilePane;
+		void tick().then(() => {
+			if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
+		});
 	});
 
 	let currentIdx = $derived(data.versions.findIndex((v) => v.id === data.project.currentVersionId));
@@ -299,7 +310,11 @@
 				</div>
 
 				<!-- Messages list -->
-				<div class="flex-1 space-y-3 overflow-y-auto p-4">
+				<div
+					bind:this={messagesEl}
+					data-testid="builder-messages"
+					class="flex-1 space-y-3 overflow-y-auto p-4"
+				>
 					{#if data.messages.length === 0}
 						<div class="space-y-3">
 							<p class="text-sm font-bold text-[#5a5d82]">Try asking Studio:</p>
