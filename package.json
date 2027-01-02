@@ -63,9 +63,9 @@
 		"workerd@1.20261217.1": true
 	},
 	"dependencies": {
-		"@fontsource-variable/bricolage-grotesque": "^5.2.0",
-		"@fontsource-variable/jetbrains-mono": "^5.2.0",
-		"@fontsource-variable/plus-jakarta-sans": "^5.2.0",
+		"@fontsource-variable/bricolage-grotesque": "^6.0.3",
+		"@fontsource-variable/jetbrains-mono": "^6.0.3",
+		"@fontsource-variable/plus-jakarta-sans": "^6.0.2",
 		"auth": "github:jonhaddow/auth"
 	},
 	"overrides": {
